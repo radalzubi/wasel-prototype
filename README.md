@@ -1,5 +1,20 @@
 # Wasel — Ride-Hailing Prototype for MENA
 
+[![CI](https://github.com/radalzubi/wasel-prototype/actions/workflows/ci.yml/badge.svg)](https://github.com/radalzubi/wasel-prototype/actions/workflows/ci.yml)
+
+**The first Wasel implementation: two apps and a driver-matching backend.**
+
+Built by [Rad AlZubi](https://github.com/radalzubi). I implemented the rider experience, driver experience, matching logic and backend integration. This version uses React/Vite and Capacitor; the later mobile implementation is [Wasel-MVP](https://github.com/radalzubi/Wasel-MVP).
+
+**Engineering focus:** translate the subscription model into explicit driver eligibility, weighted matching and auditable trip transitions.
+
+**Stage:** historical v1 prototype, retained to show the implementation's progression. For the current portfolio entry, start with the mobile MVP.
+
+[Inspect driver scoring](backend/src/dispatch_engine/scoring.ts) · [Architecture](ARCHITECTURE.md) · [Build checks](.github/workflows/ci.yml)
+
+---
+
+
 Wasel is a two-sided ride-hailing platform designed for Jordan, built around a
 driver-first business model: drivers pay a flat monthly subscription instead of
 a per-trip commission, and their subscription tier feeds into dispatch
