@@ -34,3 +34,6 @@ jobs:
           cache-dependency-path: ${{ matrix.dir }}/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Verify matching and audit data without Supabase
+        if: matrix.dir == 'backend'
+        run: node --test tests/*.test.js

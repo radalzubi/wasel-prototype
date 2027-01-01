@@ -1,4 +1,4 @@
-import { rankDrivers, ScoredDriver } from './scoring';
+import { rankDrivers, rankForAudit, ScoredDriver, SEARCH_RADIUS_KM } from './scoring';
 import { LatLng } from './geo';
 import { supabase, isSupabaseReady } from '../lib/supabase';
 import { driverStore } from '../store/inMemory';
@@ -71,29 +71,20 @@ async function dispatchFromSupabase(
   }
 
   const drivers = (rows as SupabaseDriverRow[]).map(supabaseRowToDispatchable);
-  const now = Date.now();
-  const ranked = rankDrivers(drivers, riderLocation);
+  const decisions = rankForAudit(drivers, riderLocation);
+  const ranked = decisions.map(d => d.driver);
   const winner = ranked[0] ?? null;
 
-  // Log all scored candidates to dispatch_log
   if (ranked.length > 0) {
-    const logRows = ranked.map((d, idx) => {
-      const raw = drivers.find(dr => dr.id === d.driverId)!;
-      return {
-        trip_id: tripId,
-        driver_id: d.driverId,
-        score: d.score,
-        distance_km: d.distanceKm,
-        eta_mins: d.etaMins,
-        proximity_score: Math.max(0, 1 - d.distanceKm / 5),
-        subscription_score: [0.40, 0.70, 1.00][raw.subscriptionTier - 1],
-        activity_score: Math.max(0, Math.min(1, raw.acceptanceRate - raw.cancellationRate)),
-        idle_score: raw.idleStartedAt
-          ? Math.min(1, (now - raw.idleStartedAt) / 60_000 / 10)
-          : 0,
-        was_selected: idx === 0,
-      };
-    });
+    const logRows = decisions.map(({ driver, components }, idx) => ({
+      trip_id: tripId,
+      driver_id: driver.driverId,
+      score: driver.score,
+      distance_km: driver.distanceKm,
+      eta_mins: driver.etaMins,
+      ...components,
+      was_selected: idx === 0,
+    }));
 
     const { error: logError } = await supabase!
       .from('dispatch_log')
@@ -105,24 +96,17 @@ async function dispatchFromSupabase(
 
     // Update trip with BMP audit columns and deliver offer to winner
     if (winner) {
-      const winnerDriver = drivers.find(d => d.id === winner.driverId)!;
-      const proximityScore = Math.max(0, 1 - winner.distanceKm / 5);
-      const subscriptionScore = [0.40, 0.70, 1.00][winnerDriver.subscriptionTier - 1];
-      const activityScore = Math.max(0, Math.min(1, winnerDriver.acceptanceRate - winnerDriver.cancellationRate));
-      const idleScore = winnerDriver.idleStartedAt
-        ? Math.min(1, (now - winnerDriver.idleStartedAt) / 60_000 / 10)
-        : 0;
-
+      const { components } = decisions[0];
       await supabase!
         .from('trips')
         .update({
           driver_id: winner.driverId,
           status: 'dispatching',
           dispatch_score: winner.score,
-          bmp_proximity_score: proximityScore,
-          bmp_subscription_score: subscriptionScore,
-          bmp_activity_score: activityScore,
-          bmp_idle_score: idleScore,
+          bmp_proximity_score: components.proximity_score,
+          bmp_subscription_score: components.subscription_score,
+          bmp_activity_score: components.activity_score,
+          bmp_idle_score: components.idle_score,
           drivers_considered: ranked.length,
         })
         .eq('id', tripId);
@@ -148,7 +132,7 @@ async function dispatchFromSupabase(
     tripId,
     rankedDrivers: ranked,
     offeredTo: winner?.driverId ?? null,
-    searchRadiusKm: 5,
+    searchRadiusKm: SEARCH_RADIUS_KM,
     source: 'supabase',
   };
 }
@@ -179,7 +163,7 @@ function dispatchFromMemory(
     tripId,
     rankedDrivers: ranked,
     offeredTo: ranked[0]?.driverId ?? null,
-    searchRadiusKm: 5,
+    searchRadiusKm: SEARCH_RADIUS_KM,
     source: 'in-memory',
   };
 }
@@ -218,7 +202,9 @@ export async function reDispatchToNextDriver(tripId: string): Promise<void> {
     .from('dispatch_log')
     .select('driver_id, score')
     .eq('trip_id', tripId)
-    .order('score', { ascending: false });
+    .order('score', { ascending: false })
+    .order('distance_km', { ascending: true })
+    .order('driver_id', { ascending: true });
 
   if (!logRows || logRows.length === 0) {
     console.log(`[Re-dispatch] No dispatch_log entries for trip ${tripId}`);
@@ -323,6 +309,6 @@ export function dispatch(
     tripId,
     rankedDrivers: ranked,
     offeredTo: ranked[0]?.driverId ?? null,
-    searchRadiusKm: 5,
+    searchRadiusKm: SEARCH_RADIUS_KM,
   };
 }

@@ -2,25 +2,25 @@
 
 [![CI](https://github.com/radalzubi/wasel-prototype/actions/workflows/ci.yml/badge.svg)](https://github.com/radalzubi/wasel-prototype/actions/workflows/ci.yml)
 
-**The first Wasel implementation: two apps and a driver-matching backend.**
+I built the first Wasel rider and driver apps in React and Capacitor to test a dispatch question. **Can a driver farther away get the first offer?**
 
-Built by [Rad AlZubi](https://github.com/radalzubi). I implemented the rider experience, driver experience, matching logic and backend integration. This version uses React/Vite and Capacitor; the later mobile implementation is [Wasel-MVP](https://github.com/radalzubi/Wasel-MVP).
+Yes. Give two available drivers the same activity score of 0.8 and no idle bonus. A Silver driver at the pickup scores **0.680**. A Platinum driver 1 km away scores **0.780**. The extra tier weight offsets the distance penalty. Beyond 5 km, neither driver qualifies.
 
-**Engineering focus:** translate the subscription model into explicit driver eligibility, weighted matching and auditable trip transitions.
+[Read the ranking code](backend/src/dispatch_engine/scoring.ts) · [Check the example](backend/tests/scoring.test.js) · [Architecture](ARCHITECTURE.md) · [Rad AlZubi](https://github.com/radalzubi)
 
-**Stage:** historical v1 prototype, retained to show the implementation's progression. For the current portfolio entry, start with the mobile MVP.
+This is the historical prototype. [Wasel-MVP](https://github.com/radalzubi/Wasel-MVP) is the later Expo and React Native implementation with tier-specific radii, ratings and database-backed dispatch. [Wasel Simulation](https://github.com/radalzubi/wasel-sim) models the business assumptions separately.
 
-[Inspect driver scoring](backend/src/dispatch_engine/scoring.ts) · [Architecture](ARCHITECTURE.md) · [Build checks](.github/workflows/ci.yml)
+## Reproduce a decision
 
----
+```sh
+cd backend
+npm ci --ignore-scripts
+npm test
+```
 
+These tests need no account. They exercise eligibility, scoring and tie breaks with a fixed clock. The audit rows and trip record use the same component values as the ranking, before rounding distances for display. Equal scores favor the shorter displayed distance, then the lower driver ID.
 
-Wasel is a two-sided ride-hailing platform designed for Jordan, built around a
-driver-first business model: drivers pay a flat monthly subscription instead of
-a per-trip commission, and their subscription tier feeds into dispatch
-priority. This repository is the **first full prototype** (v1): a rider app,
-a driver app, and a TypeScript dispatch backend on Supabase. The later Expo /
-React Native rebuild lives in [Wasel-MVP](https://github.com/radalzubi/Wasel-MVP).
+The test covers the ranking step. The prototype still writes assignments and offers separately. See the [mobile version’s transaction](https://github.com/radalzubi/Wasel-MVP/blob/main/backend/supabase/migrations/016_dispatch.sql) for the concurrency work.
 
 ## What's in here
 
@@ -69,8 +69,7 @@ score = 0.40 × proximity      (linear falloff to 0 at the 5 km radius)
       + 0.10 × idle bonus     (ramps to full after 10 minutes waiting)
 ```
 
-The idle bonus keeps lower-tier drivers from starving, and every candidate's
-score is written to `dispatch_log` so dispatch decisions can be audited.
+The idle bonus grows for the first ten minutes. The backend sends each eligible candidate’s score and its four components to `dispatch_log`.
 
 `RIDER/wasel_bmp/` holds the research behind a later version of the protocol
 (v3.0, `matching.py`): hard eligibility filters (ratings, vehicle condition,
@@ -114,7 +113,7 @@ npm --prefix "RIDER/Ride-hailing app for MENA" install && npm run rider   # ride
 
 Health check: `curl http://localhost:3001/health`
 
-CI (`.github/workflows/ci.yml`) runs `npm ci` and `npm run build` for the
+[CI](.github/workflows/ci.yml) runs matching tests and builds the
 backend (tsc), the driver app (tsc + Vite) and the rider app (tsc + Vite) on every
 push to `main` and every pull request.
 
